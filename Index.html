@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Wormsurve - Queue Game</title>
+
+<style>
+    * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+    }
+
+    body {
+        font-family: Arial, sans-serif;
+        background: #eef1f7;
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
+
+    .screen {
+        width: 410px;
+        min-height: 600px;
+        background: #14233f;
+        color: white;
+        padding: 28px 20px;
+        text-align: center;
+        border-radius: 4px;
+    }
+
+    h1 {
+        font-size: 30px;
+        margin: 15px 0 20px;
+        letter-spacing: 1px;
+    }
+
+    h2 {
+        font-size: 28px;
+        margin-top: 55px;
+        margin-bottom: 35px;
+    }
+
+    p {
+        font-size: 15px;
+        margin-bottom: 25px;
+    }
+
+    button {
+        border: none;
+        background: #eeeeee;
+        color: #111;
+        padding: 12px 22px;
+        font-size: 16px;
+        cursor: pointer;
+        border-radius: 2px;
+    }
+
+    button:hover {
+        background: #ffffff;
+    }
+
+    /* GAME SCREEN */
+
+    #gameScreen {
+        display: none;
+    }
+
+    .info {
+        font-size: 14px;
+        margin-bottom: 15px;
+    }
+
+    #arena {
+        width: 345px;
+        height: 345px;
+        margin: auto;
+        border: 3px solid #f5a900;
+        background: #080f29;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .cell {
+        position: absolute;
+        width: 15px;
+        height: 15px;
+    }
+
+    .worm {
+        background: #55c795;
+        border: 1px solid #248a65;
+    }
+
+    .head {
+        background: #f6a400;
+        border: 1px solid #d58c00;
+    }
+
+    .ball {
+        background: #ff4775;
+        border-radius: 50%;
+    }
+
+    .wall {
+        background: #bfc5c9;
+    }
+
+    #message {
+        height: 25px;
+        margin-top: 10px;
+        font-size: 14px;
+        color: white;
+    }
+
+    .queue {
+        font-size: 11px;
+        margin: 5px auto 15px;
+        max-width: 350px;
+        line-height: 1.5;
+    }
+
+    .controls {
+        margin-top: 8px;
+    }
+
+    .controls button {
+        margin: 3px;
+        min-width: 65px;
+    }
+
+    .up {
+        display: block;
+        margin: auto !important;
+    }
+
+    /* GAME OVER */
+
+    #gameOverScreen {
+        display: none;
+    }
+
+    .game-over-title {
+        font-size: 28px;
+        margin-top: 75px;
+        margin-bottom: 35px;
+    }
+
+    .result {
+        font-size: 15px;
+        line-height: 2;
+        margin-bottom: 30px;
+    }
+
+    .hint {
+        font-size: 12px;
+        margin-top: 15px;
+        color: #cdd3df;
+    }
+</style>
+</head>
+
+<body>
+
+<!-- HOME SCREEN -->
+<div class="screen" id="homeScreen">
+
+    <h1>WORMSURVE</h1>
+
+    <p>Eat balls, avoid walls, survive as long as you can.</p>
+
+    <button onclick="startGame()">Start Game</button>
+
+</div>
+
+
+<!-- GAME SCREEN -->
+<div class="screen" id="gameScreen">
+
+    <h1>WORMSURVE</h1>
+
+    <div class="info">
+        Time: <span id="timer">00:00</span>
+        | Balls: <span id="ballsCount">0</span>
+        | Length: <span id="length">4</span>
+    </div>
+
+    <div id="arena"></div>
+
+    <div id="message"></div>
+
+    <div class="queue">
+        Body queue (front to rear):
+        <span id="queueDisplay"></span>
+    </div>
+
+    <div class="controls">
+
+        <button class="up" onclick="changeDirection('up')">
+            Up
+        </button>
+
+        <button onclick="changeDirection('left')">
+            Left
+        </button>
+
+        <button onclick="changeDirection('down')">
+            Down
+        </button>
+
+        <button onclick="changeDirection('right')">
+            Right
+        </button>
+
+    </div>
+
+    <div class="hint">
+        You can also use keyboard arrow keys.
+    </div>
+
+</div>
+
+
+<!-- GAME OVER SCREEN -->
+<div class="screen" id="gameOverScreen">
+
+    <h1>WORMSURVE</h1>
+
+    <div class="game-over-title">
+        GAME OVER
+    </div>
+
+    <div class="result">
+        Total survival time:
+        <span id="finalTime">00:00</span>
+        <br>
+
+        Balls eaten:
+        <span id="finalBalls">0</span>
+    </div>
+
+    <button onclick="startGame()">
+        Play Again
+    </button>
+
+</div>
+
+
+<script>
+
+/* =========================================
+   WORMSURVE
+   DATA STRUCTURE: QUEUE (FIFO)
+   ========================================= */
+
+/*
+    Arena:
+    23 x 23 cells
+
+    Each cell = 15px
+
+    Worm queue:
+    FRONT = oldest segment
+    REAR  = newest head
+*/
+
+const arena = document.getElementById("arena");
+
+const ROWS = 23;
+const COLS = 23;
+const CELL = 15;
+
+
+/* =========================================
+   GAME VARIABLES
+   ========================================= */
+
+let worm = [];
+
+let balls = [];
+
+let walls = [];
+
+let direction = "right";
+
+let nextDirection = "right";
+
+let ballsEaten = 0;
+
+let seconds = 0;
+
+let gameInterval;
+
+let timerInterval;
+
+let gameRunning = false;
+
+
+/* =========================================
+   START GAME
+   ========================================= */
+
+function startGame() {
+
+    document.getElementById("homeScreen").style.display = "none";
+    document.getElementById("gameOverScreen").style.display = "none";
+    document.getElementById("gameScreen").style.display = "block";
+
+    clearInterval(gameInterval);
+    clearInterval(timerInterval);
+
+    worm = [];
+
+    balls = [];
+
+    walls = [];
+
+    direction = "right";
+    nextDirection = "right";
+
+    ballsEaten = 0;
+    seconds = 0;
+
+    /*
+       Initial worm.
+       Queue order:
+       oldest -> newest(head)
+    */
+
+    worm.push({x: 9, y: 11});
+    worm.push({x: 10, y: 11});
+    worm.push({x: 11, y: 11});
+    worm.push({x: 12, y: 11});
+
+    createBall();
+
+    gameRunning = true;
+
+    updateScreen();
+
+    gameInterval = setInterval(moveWorm, 150);
+
+    timerInterval = setInterval(function() {
+
+        seconds++;
+
+        updateTimer();
+
+    }, 1000);
+}
+
+
+/* =========================================
+   TIMER
+   ========================================= */
+
+function updateTimer() {
+
+    let minutes = Math.floor(seconds / 60);
+
+    let secs = seconds % 60;
+
+    document.getElementById("timer").textContent =
+        String(minutes).padStart(2, "0") +
+        ":" +
+        String(secs).padStart(2, "0");
+}
+
+
+/* =========================================
+   CHANGE DIRECTION
+   ========================================= */
+
+function changeDirection(newDirection) {
+
+    if (!gameRunning) return;
+
+    /*
+       Prevent immediate reverse movement.
+    */
+
+    if (
+        newDirection === "up" &&
+        direction !== "down"
+    ) {
+        nextDirection = "up";
+    }
+
+    if (
+        newDirection === "down" &&
+        direction !== "up"
+    ) {
+        nextDirection = "down";
+    }
+
+    if (
+        newDirection === "left" &&
+        direction !== "right"
+    ) {
+        nextDirection = "left";
+    }
+
+    if (
+        newDirection === "right" &&
+        direction !== "left"
+    ) {
+        nextDirection = "right";
+    }
+}
+
+
+/* =========================================
+   KEYBOARD CONTROLS
+   ========================================= */
+
+document.addEventListener("keydown", function(event) {
+
+    if (event.key === "ArrowUp") {
+        changeDirection("up");
+    }
+
+    if (event.key === "ArrowDown") {
+        changeDirection("down");
+    }
+
+    if (event.key === "ArrowLeft") {
+        changeDirection("left");
+    }
+
+    if (event.key === "ArrowRight") {
+        changeDirection("right");
+    }
+
+});
+
+
+/* =========================================
+   MOVE WORM
+   ========================================= */
+
+function moveWorm() {
+
+    if (!gameRunning) return;
+
+    direction = nextDirection;
+
+    /*
+       Get current HEAD.
+       HEAD is at REAR of queue.
+    */
+
+    let head = worm[worm.length - 1];
+
+    let newHead = {
+        x: head.x,
+        y: head.y
+    };
+
+
+    /* Find next cell */
+
+    if (direction === "up") {
+        newHead.y--;
+    }
+
+    if (direction === "down") {
+        newHead.y++;
+    }
+
+    if (direction === "left") {
+        newHead.x--;
+    }
+
+    if (direction === "right") {
+        newHead.x++;
+    }
+
+
+    /*
+       WALL / BORDER COLLISION
+    */
+
+    if (
+        newHead.x < 0 ||
+        newHead.x >= COLS ||
+        newHead.y < 0 ||
+        newHead.y >= ROWS
+    ) {
+
+        hitWall();
+
+        return;
+    }
+
+
+    /*
+       CHECK GENERATED WALLS
+    */
+
+    if (isWall(newHead)) {
+
+        hitWall();
+
+        return;
+    }
+
+
+    /*
+       CHECK SELF COLLISION
+    */
+
+    if (isWormCell(newHead)) {
+
+        hitWall();
+
+        return;
+    }
+
+
+    /*
+       QUEUE OPERATION:
+       ENQUEUE new head
+    */
+
+    worm.push(newHead);
+
+
+    /*
+       CHECK BALL
+    */
+
+    let ballIndex = getBallIndex(newHead);
+
+
+    if (ballIndex !== -1) {
+
+        /*
+           BALL EATEN
+
+           Do NOT dequeue.
+
+           Therefore worm grows.
+        */
+
+        balls.splice(ballIndex, 1);
+
+        ballsEaten++;
+
+        createBall();
+
+        createWall();
+
+        showMessage(
+            "Ball eaten! A new wall appeared."
+        );
+
+    } else {
